@@ -216,7 +216,7 @@ export function codexHomes(secrets, env = process.env) {
 /** Register or forget an extra Codex home (for example another account's on this machine). */
 export async function setCodexHome({ dir = brainDir, home, remove = false } = {}) {
   const raw = String(home || '').trim();
-  if (!raw || !path.isAbsolute(raw)) throw new Error('Give the Codex home as an absolute path, for example /home/cloudroom-agent/.codex');
+  if (!raw || !path.isAbsolute(raw)) throw new Error('Give the Codex home as an absolute path, for example /home/<user>/.codex');
   const resolved = path.resolve(raw);
   if (!remove && !fs.existsSync(path.dirname(resolved))) throw new Error(`The directory above ${resolved} does not exist; nothing changed.`);
   return withCodexStoreLock(dir, async () => {

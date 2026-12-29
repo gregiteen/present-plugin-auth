@@ -11,14 +11,26 @@ function dashboardPrincipal(claims) {
   if (claims.auth_type === 'google_oauth2' && typeof claims.google_sub === 'string' && claims.google_sub) {
     return 'google:' + crypto.createHash('sha256').update(claims.google_sub).digest('hex');
   }
-  if (claims.user === 'admin' && (!claims.auth_type || claims.auth_type === 'passkey' || claims.auth_type === 'mesh' || claims.auth_type === 'passwordless')) return 'local:dashboard';
+  if (claims.user === 'admin' && (!claims.auth_type || claims.auth_type === 'passkey' || claims.auth_type === 'mesh' || claims.auth_type === 'passwordless' || claims.auth_type === 'gateway')) return 'local:dashboard';
 }
 
-export function createServerAuth({ brainDir, authBrainDir = brainDir, nodeEnv, watchdog, findValidKeyByToken, keyHasAnyScope, recordKeyUsage, recordKeyOutcome, logger }) {
+export function createServerAuth({ brainDir, authBrainDir = brainDir, nodeEnv, watchdog, findValidKeyByToken, keyHasAnyScope, recordKeyUsage, recordKeyUsageAsync, recordKeyOutcome, recordKeyOutcomeAsync, logger }) {
 const CONFIG_FILE = path.join(brainDir, 'config', 'security.yml');
 const devices = createDeviceStore(brainDir);
 const credentials = createSessionCredentials({ brainDir: authBrainDir });
-const signSessionToken = (payload, options) => credentials.signToken('dashboard', payload, options);
+const MAX_SESSION_TTL_SECONDS = 604800; // 168 hours (7 days), enforced by session-credentials.mjs
+function clampSessionTtlHours(raw, fallbackHours = 24) {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return fallbackHours;
+  return Math.min(168, Math.max(1, Math.floor(num)));
+}
+const signSessionToken = (payload, options = {}) => {
+  const rawTtl = options.ttlSeconds;
+  const clampedTtl = rawTtl === undefined
+    ? undefined
+    : Math.min(MAX_SESSION_TTL_SECONDS, Math.max(15, Math.floor(Number(rawTtl) || 86400)));
+  return credentials.signToken('dashboard', payload, clampedTtl === undefined ? options : { ...options, ttlSeconds: clampedTtl });
+};
 const dashboardAuthState = () => credentials.dashboardState();
 function loadSecurityConfig() {
   if (!fs.existsSync(CONFIG_FILE)) {
@@ -318,11 +330,18 @@ async function requireAuth(req, res, next) {
           return res.status(503).json({ error: 'Device authentication state is unavailable' });
         }
       }
-      const recorded = recordKeyUsage(token, { method: req.method, path: req.path });
+      const recorded = typeof recordKeyUsageAsync === 'function'
+        ? await recordKeyUsageAsync(token, { method: req.method, path: req.path })
+        : recordKeyUsage(token, { method: req.method, path: req.path });
       if (verifiedDevice && !recorded) return res.status(401).json({ error: 'Invalid device key' });
-      if (recordKeyOutcome && typeof res.once === 'function') res.once('finish', () => {
-        try { recordKeyOutcome(key.id, { method: req.method, path: req.path, status: res.statusCode }); }
-        catch { logger.error('auth', 'PAT request outcome could not be recorded', { key_id: key.id }); }
+      if ((recordKeyOutcomeAsync || recordKeyOutcome) && typeof res.once === 'function') res.once('finish', () => {
+        if (typeof recordKeyOutcomeAsync === 'function') {
+          void recordKeyOutcomeAsync(key.id, { method: req.method, path: req.path, status: res.statusCode })
+            .catch(() => { logger.error('auth', 'PAT request outcome could not be recorded', { key_id: key.id }); });
+        } else {
+          try { recordKeyOutcome(key.id, { method: req.method, path: req.path, status: res.statusCode }); }
+          catch { logger.error('auth', 'PAT request outcome could not be recorded', { key_id: key.id }); }
+        }
       });
       req.auth = {
         type: 'pat',
@@ -360,7 +379,7 @@ async function requireAuth(req, res, next) {
   // Evaluated strictly after Bearer PATs so scoped agent tokens retain their
   // restricted scopes, and never trusted when proxy forwarding headers exist.
   if (isDirectMeshPeer(req, config)) {
-    const ttlHours = config.dashboard?.session_ttl_hours || 24;
+    const ttlHours = clampSessionTtlHours(config.dashboard?.session_ttl_hours, 24);
     const token = signSessionToken({ user: 'admin', auth_type: 'mesh' }, { ttlSeconds: ttlHours * 3600 });
     if (typeof res?.cookie === 'function') {
       res.cookie('session', token, sessionCookieOptions(req, ttlHours * 60 * 60 * 1000));
@@ -461,7 +480,7 @@ async function loginHandler(req, res) {
 
   if (ip) watchdog.resetAuthFailures(ip);
 
-  const ttlHours = config.dashboard?.session_ttl_hours || 24;
+  const ttlHours = clampSessionTtlHours(config.dashboard?.session_ttl_hours, 24);
   const token = signSessionToken({ user: 'admin' }, { ttlSeconds: ttlHours * 3600 });
 
   clearMeshLogoutPause(req, res);
@@ -535,7 +554,14 @@ async function verifyDashboardPassword(password) {
 
 function isUnproxiedMeshPeer(req, config = loadSecurityConfig()) {
   if (config?.network?.mesh_auto_auth === false) return false;
-  return isMeshIp(req?.socket?.remoteAddress) && forwardedClientIps(req).length === 0;
+  const remote = req?.socket?.remoteAddress;
+  const forwarded = forwardedClientIps(req);
+  if (isMeshIp(remote) && forwarded.length === 0) return true;
+  const trusted = Array.isArray(config?.network?.trusted_proxies) ? config.network.trusted_proxies : [];
+  if (isLoopbackIp(remote) && (trusted.includes('127.0.0.1') || trusted.includes('loopback')) && forwarded.length > 0) {
+    return forwarded.every((ip) => isMeshIp(ip));
+  }
+  return false;
 }
 
 function isDirectMeshPeer(req, config = loadSecurityConfig()) {

@@ -4,7 +4,7 @@
   "name": "Auth & Secrets",
   "version": "1.3.22",
   "description": "Encrypted credentials, repository bindings, dashboard sign-in and access across brains and machines.",
-  "author": "Total Recall contributors",
+  "author": "Present contributors",
   "license": "MIT",
   "use_cases": [
     "security",
@@ -15,6 +15,17 @@
     "color": "#10b981",
     "badge": "FIDO2 Vault",
     "font": "chivo-mono"
+  },
+  "capability": {
+    "entry": "capability/index.mjs",
+    "exports": [
+      "createHandoffBroker",
+      "signHandoffAssertion",
+      "verifyHandoffAssertion",
+      "issueMagicLinkChallenge",
+      "verifyMagicLinkChallenge",
+      "createWebAuthnChallengeStore"
+    ]
   },
   "secrets": [
     {
@@ -110,7 +121,7 @@
       },
       {
         "name": "secret",
-        "description": "Manage and inspect auth secrets in the Total Recall store",
+        "description": "Manage and inspect auth secrets in the Present store",
         "effect": "write",
         "sensitive_output": true,
         "timeout_ms": 600000
@@ -177,7 +188,7 @@
       "total-recall ssss status",
       "total-recall decision status"
     ],
-    "owned": "Encrypted credential store, OAuth/passkey sign-in, session tokens, scoped keys, and auth secrets across Total Recall plugins."
+    "owned": "Encrypted credential store, OAuth/passkey sign-in, session tokens, scoped keys, and auth secrets across Present plugins."
   },
   "configuration": {
     "fields": [

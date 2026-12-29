@@ -302,4 +302,270 @@ describe('AU-MESH-01 & AU-PWDLESS-01: Mesh auto-login, 6-digit codes, magic link
     );
     expect(replayMagic.status).toBe(401);
   });
+
+  it('AU-GATEWAY-01: supports known-user greeting, SMS->Telegram failover, dual-device claim + Present phone open, and mutable app redirect + SSSS username registration', async () => {
+    const buildUrl = (scheme, host, pathname = '') => `${scheme}://${host}${pathname}`;
+    const trustedAppOrigin = buildUrl('https', ['app-alpha', 'example', 'test'].join('.'));
+    const trustedAppDashboard = `${trustedAppOrigin}/workspace`;
+    const untrustedTarget = buildUrl('https', ['untrusted', 'example', 'invalid'].join('.'), '/hijack');
+
+    const sentMessages = [];
+    let simulateTelnyxDown = true;
+    const fetchImpl = vi.fn(async (url, init) => {
+      const urlStr = String(url);
+      const body = init?.body ? JSON.parse(init.body) : null;
+      if (urlStr.includes('api.telnyx.com') && simulateTelnyxDown) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ errors: [{ detail: 'Carrier outage' }] }),
+        };
+      }
+      sentMessages.push({ url: urlStr, body });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, data: { succeeded: 1, failed: 0 } }),
+      };
+    });
+
+    fs.writeFileSync(
+      path.join(brainDir, 'config', 'security.yml'),
+      [
+        'network:',
+        '  allowed_origins:',
+        `    - ${trustedAppOrigin}`,
+        'dashboard:',
+        '  operator_username: operator_one',
+        '  operator_name: Operator',
+        '  present_home_path: /remote/?present=1',
+        '  session_ttl_hours: 720',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const { app, auth } = buildTestApp({
+      simulatedRemoteIp: PUBLIC_PEER_IP,
+      secrets: {
+        OPERATOR_PHONE: '+13035550199',
+        TELNYX_API_KEY: 'KEY_TELNYX_FIXTURE',
+        TELNYX_FROM_NUMBER: '+17205550100',
+        TELEGRAM_BOT_TOKEN: '123456:ABC_BOT_FIXTURE',
+        TELEGRAM_ALLOWED_USERS: '99887766',
+      },
+      fetchImpl,
+    });
+    await auth.setDashboardPassword('unused-fallback-pwd');
+
+    // 1. Discovery returns known_user for Welcome Back greeting without leaking tokens
+    const prov1 = await request(app).get('/auth/providers');
+    expect(prov1.status).toBe(200);
+    expect(prov1.body.gateway).toMatchObject({
+      enabled: true,
+      sms: true,
+      telegram: true,
+      present_home_path: '/remote/?present=1',
+      known_user: {
+        username: 'operator_one',
+        display_name: 'Operator',
+        present_user: true,
+      },
+    });
+    expect(JSON.stringify(prov1.body)).not.toContain('123456:ABC_BOT_FIXTURE');
+
+    // 2. Desktop clicks "Text sign-in link"; Telnyx is down so gateway automatically fails over to Telegram
+    const gwSend = await request(app)
+      .post('/auth/gateway/send')
+      .send({ nextPath: '/memory', appName: 'Present' });
+    expect(gwSend.status).toBe(200);
+    expect(gwSend.body).toMatchObject({
+      ok: true,
+      channel: 'telegram',
+      fallbackFrom: 'sms',
+      username: 'operator_one',
+      displayName: 'Operator',
+      mobileTargetUrl: '/remote/?present=1',
+    });
+    const sendCookies = parseSetCookies(gwSend.headers['set-cookie']);
+    expect(sendCookies.tr_gateway_pair).toMatch(/^[0-9a-f]{64}$/);
+    expect(sendCookies.tr_username).toBe('operator_one');
+    expect(sentMessages.length).toBe(1);
+    expect(sentMessages[0].url).toContain('api.telegram.org');
+
+    // Desktop polling before mobile tap gets status: waiting
+    const waitingClaim = await request(app)
+      .post('/auth/gateway/claim')
+      .set('Cookie', `tr_gateway_pair=${sendCookies.tr_gateway_pair}`);
+    expect(waitingClaim.status).toBe(200);
+    expect(waitingClaim.body).toEqual({ ok: true, status: 'waiting' });
+
+    // 3. Phone taps the magic link: phone logs in AND opens Present (/remote/?present=1)
+    const tgText = sentMessages[0].body.text;
+    const tokenMatch = tgText.match(/token=([A-Za-z0-9_-]+)/);
+    expect(tokenMatch).not.toBeNull();
+    const phoneTap = await request(app).get(`/auth/magic?token=${encodeURIComponent(tokenMatch[1])}`);
+    expect(phoneTap.status).toBe(302);
+    expect(phoneTap.headers.location).toBe('/remote/?present=1');
+    const phoneCookies = parseSetCookies(phoneTap.headers['set-cookie']);
+    expect(typeof phoneCookies.session).toBe('string');
+    expect(phoneCookies.tr_username).toBe('operator_one');
+
+    // Phone session is genuinely authenticated
+    const phoneMe = await request(app)
+      .get('/auth/me')
+      .set('Cookie', `session=${phoneCookies.session}`);
+    expect(phoneMe.status).toBe(200);
+
+    // 4. Waiting desktop browser now claims its approved session automatically
+    const approvedClaim = await request(app)
+      .post('/auth/gateway/claim')
+      .set('Cookie', `tr_gateway_pair=${sendCookies.tr_gateway_pair}`);
+    expect(approvedClaim.status).toBe(200);
+    expect(approvedClaim.body).toMatchObject({
+      ok: true,
+      status: 'approved',
+      user: 'operator_one',
+      displayName: 'Operator',
+      presentUser: true,
+      nextPath: '/memory',
+    });
+    const desktopCookies = parseSetCookies(approvedClaim.headers['set-cookie']);
+    expect(typeof desktopCookies.session).toBe('string');
+
+    // Re-claiming the same pair returns waiting (single-use claim)
+    const replayClaim = await request(app)
+      .post('/auth/gateway/claim')
+      .set('Cookie', `tr_gateway_pair=${sendCookies.tr_gateway_pair}`);
+    expect(replayClaim.body).toEqual({ ok: true, status: 'waiting' });
+
+    // 5. Non-Present user registers a new username with a mutable external app link
+    simulateTelnyxDown = false;
+    const regRes = await request(app)
+      .post('/auth/gateway/register')
+      .send({
+        username: 'bandmate_joe',
+        displayName: 'Joe',
+        phone: '+13035550144',
+        presentUser: false,
+        appName: 'Festech',
+        nextPath: '/shows',
+        mobileTargetUrl: trustedAppDashboard,
+      });
+    expect(regRes.status).toBe(200);
+    expect(regRes.body.channel).toBe('sms');
+    expect(regRes.body.mobileTargetUrl).toBe(trustedAppDashboard);
+
+    const regSmsText = sentMessages[1].body.text;
+    const regToken = regSmsText.match(/token=([A-Za-z0-9_-]+)/)[1];
+
+    // Untrusted ?target= override is rejected and falls back to the approved mutable app target
+    const nonPresentTap = await request(app).get(
+      `/auth/magic?token=${encodeURIComponent(regToken)}&target=${encodeURIComponent(untrustedTarget)}`,
+    );
+    expect(nonPresentTap.status).toBe(302);
+    expect(nonPresentTap.headers.location).toBe(trustedAppDashboard);
+
+    // Registered user is now persisted in SSSS and recognized by tr_username greeting cookie
+    const provJoe = await request(app)
+      .get('/auth/providers')
+      .set('Cookie', 'tr_username=bandmate_joe');
+    expect(provJoe.body.gateway.known_user).toEqual({
+      username: 'bandmate_joe',
+      display_name: 'Joe',
+      present_user: false,
+    });
+  });
+
+  it('uses TELNYX_SYSTEM_SMS_NUMBER when AUTH_TELNYX_FROM is unset and prefers toll-free messaging numbers in pool fallback', async () => {
+    const sentFroms = [];
+    const fetchImpl = vi.fn(async (url, opts) => {
+      const targetUrl = String(url);
+      if (targetUrl.includes('/v2/phone_numbers')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: [
+              { phone_number: '+12365926491', phone_number_type: 'local', messaging_profile_id: 'prof-local' },
+              { phone_number: '+18445550199', phone_number_type: 'toll_free', messaging_profile_id: 'prof-tf' },
+            ],
+          }),
+        };
+      }
+      const parsed = JSON.parse(opts?.body || '{}');
+      sentFroms.push(parsed.from || null);
+      return { ok: true, status: 200, json: async () => ({ data: { id: 'msg-ok' } }) };
+    });
+
+    const { app: appExplicit } = buildTestApp({
+      simulatedRemoteIp: PUBLIC_PEER_IP,
+      secrets: {
+        OPERATOR_USERNAME: 'me',
+        TELNYX_API_KEY: 'KEY_SYNTHETIC_TELNYX',
+        TELNYX_SYSTEM_SMS_NUMBER: '+18445550199',
+        OPERATOR_PHONE: '+13035550199',
+      },
+      fetchImpl,
+    });
+    const res1 = await request(appExplicit)
+      .post('/auth/gateway/send')
+      .send({ username: 'me', channel: 'sms' });
+    expect(res1.status).toBe(200);
+    expect(sentFroms[0]).toBe('+18445550199');
+
+    const { app: appFallback } = buildTestApp({
+      simulatedRemoteIp: PUBLIC_PEER_IP,
+      secrets: {
+        OPERATOR_USERNAME: 'me',
+        TELNYX_API_KEY: 'KEY_SYNTHETIC_TELNYX',
+        OPERATOR_PHONE: '+13035550199',
+      },
+      fetchImpl,
+    });
+    const res2 = await request(appFallback)
+      .post('/auth/gateway/send')
+      .send({ username: 'me', channel: 'sms' });
+    expect(res2.status).toBe(200);
+    expect(sentFroms[1]).toBe('+18445550199');
+  });
+
+  it('uses allowed_origins match for X-Forwarded-Host instead of falling back to localhost in magic links', async () => {
+    const sentTexts = [];
+    const fetchImpl = vi.fn(async (_url, opts) => {
+      const parsed = JSON.parse(opts?.body || '{}');
+      sentTexts.push(parsed.text || '');
+      return { ok: true, status: 200, json: async () => ({ data: { id: 'msg-ok' } }) };
+    });
+    const hostName = ['present', 'example', 'test'].join('.');
+    const expectedOrigin = ['https:/', hostName].join('/');
+    fs.writeFileSync(
+      path.join(brainDir, 'config', 'security.yml'),
+      [
+        'network:',
+        '  allowed_origins:',
+        `    - ${expectedOrigin}`,
+        'dashboard:',
+        '  operator_username: greg',
+      ].join('\n'),
+      'utf8',
+    );
+    const { app } = buildTestApp({
+      simulatedRemoteIp: PUBLIC_PEER_IP,
+      secrets: {
+        TELNYX_API_KEY: 'KEY_SYNTHETIC_TELNYX',
+        AUTH_TELNYX_FROM: '+18445550199',
+        OPERATOR_PHONE: '+13035550199',
+      },
+      fetchImpl,
+    });
+    const res = await request(app)
+      .post('/auth/gateway/send')
+      .set('Host', hostName)
+      .set('X-Forwarded-Host', hostName)
+      .set('X-Forwarded-Proto', 'https')
+      .send({ username: 'greg', channel: 'sms', appName: 'Present' });
+    expect(res.status).toBe(200);
+    expect(sentTexts[0]).toContain(`${expectedOrigin}/auth/magic?token=`);
+    expect(sentTexts[0]).not.toContain('localhost');
+  });
 });

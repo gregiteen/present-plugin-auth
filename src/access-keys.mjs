@@ -9,7 +9,7 @@
 
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { authState, assertNoSecretValues, appendAuthMetadata, authLedger } from './metadata-state.mjs';
+import { authState, assertNoSecretValues, appendAuthMetadata, appendAuthMetadataAsync, authLedger } from './metadata-state.mjs';
 
 export const DEVICE_KEY_SCOPES = Object.freeze([
   'chat:*', 'files:read', 'files:write', 'jobs:*', 'plugins:run',
@@ -154,6 +154,16 @@ function saveKeys(keys) {
   state.write(sanitized);
 }
 
+async function saveKeysAsync(keys) {
+  const sanitized = keys.map((key) => {
+    const { token, ...rest } = normalizeKey(key);
+    return rest;
+  });
+  sanitized.forEach(assertNoSecretValues);
+  if (typeof state.writeAsync === 'function') await state.writeAsync(sanitized);
+  else state.write(sanitized);
+}
+
 /**
  * Issue a PAT.
  * @param {string|object} nameOrOpts - display name, or { name, scopes, expires_at }
@@ -278,10 +288,38 @@ function recordKeyUsage(token, details = {}) {
     ...(Number.isInteger(details.status) ? { status: details.status } : {}) });
   return true;
 }
+
+async function recordKeyUsageAsync(token, details = {}) {
+  const tokenHash = hashToken(token);
+  let key;
+  for (let attempt = 0; ; attempt++) {
+    const keys = loadKeys();
+    key = keys.find(k => safeEqualHex(k.token_hash, tokenHash) && !k.revoked && !isExpiredKey(k));
+    if (!key) return false;
+    key.hit_count = (key.hit_count || 0) + 1;
+    key.last_used_at = new Date().toISOString();
+    try { await saveKeysAsync(keys); break; }
+    catch (error) {
+      if (attempt >= 5 || error.message !== 'Plugin state version conflict; reload before retrying') throw error;
+    }
+  }
+  await appendAuthMetadataAsync(usageFile, { key_id: key.id, timestamp: key.last_used_at, action: 'request',
+    ...(typeof details.method === 'string' ? { method: details.method } : {}),
+    ...(typeof details.path === 'string' ? { path: usagePath(details.path) } : {}),
+    ...(Number.isInteger(details.status) ? { status: details.status } : {}) });
+  return true;
+}
+
 function listKeyUsage(id) { return authLedger(usageFile).filter(row => !id || row.key_id === id); }
 function recordKeyOutcome(id, { method, path: requestPath, status } = {}) {
   if (typeof id !== 'string' || !Number.isInteger(status) || status < 100 || status > 599) throw new Error('Invalid request outcome');
   appendAuthMetadata(usageFile, { action: 'request_outcome', key_id: id, timestamp: new Date().toISOString(),
+    method: typeof method === 'string' ? method : '', path: typeof requestPath === 'string' ? usagePath(requestPath) : '', status });
+}
+
+async function recordKeyOutcomeAsync(id, { method, path: requestPath, status } = {}) {
+  if (typeof id !== 'string' || !Number.isInteger(status) || status < 100 || status > 599) throw new Error('Invalid request outcome');
+  await appendAuthMetadataAsync(usageFile, { action: 'request_outcome', key_id: id, timestamp: new Date().toISOString(),
     method: typeof method === 'string' ? method : '', path: typeof requestPath === 'string' ? usagePath(requestPath) : '', status });
 }
 
@@ -296,5 +334,5 @@ function findValidKeyByToken(token) {
   return keys.find(k => safeEqualHex(k.token_hash, tokenHash) && !k.revoked && !isExpiredKey(k)) || null;
 }
 
-return { ALL_SCOPES, KNOWN_SCOPES, normalizeScopes, isExpiredKey, keyHasScope, keyHasAnyScope, loadKeys, issueKey, issueDeviceKey, setDeviceConfigWrite, revokeKey, activateStagedServiceKey, recordKeyUsage, isValidToken, findValidKeyByToken, loadRoles, setRole, listKeyUsage, recordKeyOutcome };
+return { ALL_SCOPES, KNOWN_SCOPES, normalizeScopes, isExpiredKey, keyHasScope, keyHasAnyScope, loadKeys, issueKey, issueDeviceKey, setDeviceConfigWrite, revokeKey, activateStagedServiceKey, recordKeyUsage, recordKeyUsageAsync, isValidToken, findValidKeyByToken, loadRoles, setRole, listKeyUsage, recordKeyOutcome, recordKeyOutcomeAsync };
 }

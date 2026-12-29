@@ -215,7 +215,18 @@ async function handleProbe(subArgs, json) {
     console.log('Usage: total-recall auth probe [--json]');
     return;
   }
-  const host = process.env.TR_HOST || 'http://localhost:3000';
+  let defaultPort = process.env.TR_SERVER_PORT || '';
+  if (!defaultPort) {
+    try {
+      const secPath = path.join(resolveBrainDir(), 'config', 'security.yml');
+      if (fs.existsSync(secPath)) {
+        const raw = fs.readFileSync(secPath, 'utf8');
+        const m = raw.match(/^\s*port\s*:\s*(\d+)/m);
+        if (m) defaultPort = m[1];
+      }
+    } catch { /* fall back to 3000 */ }
+  }
+  const host = (process.env.TR_HOST || `http://127.0.0.1:${defaultPort || 3000}`).replace(/\/+$/, '');
   const endpoints = ['/auth/status', '/auth/providers', '/health'];
   const results = [];
 

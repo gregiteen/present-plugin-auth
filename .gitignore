@@ -41,3 +41,4 @@ coverage
 .hermes/memories/
 
 docs/projects
+openwiki/.refresh-*.json
