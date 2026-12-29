@@ -11,7 +11,7 @@ Encrypted credentials, repository bindings, dashboard sign-in and access across 
 
 ## When to Use
 
-Use the `auth` Total Recall plugin (`total-recall auth`) instead of ad-hoc scripts or raw commands whenever working on auth & secrets tasks.
+Use the `auth` Present plugin (`total-recall auth`) instead of ad-hoc scripts or raw commands whenever working on auth & secrets tasks.
 
 ## Commands
 
@@ -25,7 +25,7 @@ total-recall auth google  # Google OAuth status, connect, accounts, refresh and 
 total-recall auth probe  # Run HTTP 200 health verification probe
 total-recall auth session  # Inspect active session tokens
 total-recall auth agent  # Sign in an agent CLI that authenticates on its own terminal
-total-recall auth secret  # Manage and inspect auth secrets in the Total Recall store
+total-recall auth secret  # Manage and inspect auth secrets in the Present store
 total-recall auth secret sync-grants --json  # Pull only leader-authorized grants into this node's encrypted store; no daemon or login projection
 total-recall auth password  # Set dashboard password through encrypted auth store: set --stdin [--force-reset]
 total-recall auth key  # Issue, list, revoke and audit scoped tokens; inspect and update role policy

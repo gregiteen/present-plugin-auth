@@ -26,9 +26,9 @@ Open **Auth & Secrets** from the dashboard's Plugins folder to check sign-in set
 
 Integration and whole-ecosystem migration remain in progress. Fixture tests do not prove a physical passkey, OAuth provider login or fleet deployment.
 
-## Install in Total Recall
+## Install in Present
 
-Install the source through `total-recall plugin install ./tr-plugin-auth`. Use `total-recall auth --help` to discover the supported command groups. Auth uses the Total Recall host's native state and request contracts. The manifest does not declare a standalone application brick.
+Install the source through `total-recall plugin install ./tr-plugin-auth`. Use `total-recall auth --help` to discover the supported command groups. Auth uses the Present host's native state and request contracts. The manifest does not declare a standalone application brick.
 
 Current integration work and its evidence are tracked in the [Auth project tracker](docs/projects/in-progress/AUTH_CARD/AUTH_CARD_PROJECT_TRACKER.md).
 

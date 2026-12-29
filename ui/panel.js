@@ -1,4 +1,4 @@
-// Auth Management Panel Web Component for Total Recall
+// Auth Management Panel Web Component for Present
 // Exposes Passkey registration, Google OAuth2 configuration, and status verification
 
 const esc = (value) =>
@@ -262,7 +262,7 @@ class AuthPanel extends HTMLElement {
             <input id="panel-secret-val" type="password" placeholder="Enter key value" required>
           </label>
           <div style="margin-top:10px;">
-            <button class="primary" type="submit" id="btn-save-secrets">Save to Total Recall Secrets</button>
+            <button class="primary" type="submit" id="btn-save-secrets">Save to Present Secrets</button>
           </div>
         </form>
       </section>
@@ -308,7 +308,7 @@ class AuthPanel extends HTMLElement {
       const val = this.shadowRoot.getElementById('panel-secret-val')?.value?.trim();
 
       if (!val) return;
-      this.info = `Saving ${key} to Total Recall secrets store…`;
+      this.info = `Saving ${key} to Present secrets store…`;
       this.render();
 
       try {
