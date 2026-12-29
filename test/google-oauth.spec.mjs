@@ -105,4 +105,62 @@ describe('Google OAuth lifecycle', () => {
       expect(authLedger(path.join(root, 'logs/google-oauth.jsonl')).map(row => row.action)).toEqual(['google_oauth_intent', 'google_oauth_committed']);
     } finally { fs.rmSync(root, { recursive: true, force: true }); if (prior === undefined) delete process.env.TR_SECRETS_PASSWORD; else process.env.TR_SECRETS_PASSWORD = prior; }
   });
+  it('supports Desktop CLI loopback OAuth, email lookup, and legacy GOOGLE_ACCOUNTS_TOKENS refresh', async () => {
+    const { connectGoogleCli } = await import('../src/google-loopback.mjs');
+    const desktopSecrets = {
+      GOOGLE_ACCOUNTS_CLIENT_ID: 'desktop-client-id',
+      GOOGLE_ACCOUNTS_CLIENT_SECRET: 'desktop-client-secret',
+    };
+    const f = fixture({
+      load: () => structuredClone(desktopSecrets),
+      save: (_brain, value) => { Object.assign(desktopSecrets, structuredClone(value)); },
+    });
+    const fullToken = { ...token, scope: 'openid email profile https://mail.google.com/ https://www.googleapis.com/auth/drive' };
+    f.fetchImpl.mockReset().mockResolvedValueOnce(ok(fullToken)).mockResolvedValueOnce(ok(user));
+    let openedUrl = null;
+    const result = await connectGoogleCli(f.service, { loopback: true, account: user.email }, {
+      open: url => {
+        openedUrl = new URL(url);
+        const cb = new URL(openedUrl.searchParams.get('redirect_uri'));
+        cb.searchParams.set('state', openedUrl.searchParams.get('state'));
+        cb.searchParams.set('code', 'loopback-code');
+        fetch(cb.href).catch(() => {});
+        return true;
+      },
+    });
+    expect(result.status).toBe('connected');
+    expect(result.email).toBe(user.email);
+    expect(result.scopes).toContain('https://mail.google.com/');
+    expect(openedUrl.searchParams.get('client_id')).toBe('desktop-client-id');
+    const details = await f.service.accessDetails(user.email);
+    expect(details).toMatchObject({ account_id: user.sub, email: user.email, token: fullToken.access_token });
+    // Default single-account lookup when omitted
+    const defaultDetails = await f.service.accessDetails();
+    expect(defaultDetails.email).toBe(user.email);
+  });
+  it('transparently reads and refreshes legacy GOOGLE_ACCOUNTS_TOKENS until reconnected', async () => {
+    const legacySecrets = {
+      GOOGLE_ACCOUNTS_CLIENT_ID: 'desktop-client-id',
+      GOOGLE_ACCOUNTS_CLIENT_SECRET: 'desktop-client-secret',
+      GOOGLE_ACCOUNTS_TOKENS: JSON.stringify({
+        accounts: {
+          'band@example.test': {
+            access_token: 'stale-access',
+            refresh_token: 'legacy-refresh',
+            expires_at: new Date(0).toISOString(),
+            scope: 'openid email https://mail.google.com/',
+          },
+        },
+      }),
+    };
+    const f = fixture({
+      load: () => structuredClone(legacySecrets),
+      save: (_brain, value) => { Object.assign(legacySecrets, structuredClone(value)); },
+    });
+    expect(f.service.status().map(a => a.email)).toContain('band@example.test');
+    f.fetchImpl.mockReset().mockResolvedValueOnce(ok({ ...token, access_token: 'refreshed-legacy', refresh_token: undefined }));
+    const details = await f.service.accessDetails('band@example.test');
+    expect(details.token).toBe('refreshed-legacy');
+    expect(details.email).toBe('band@example.test');
+  });
 });

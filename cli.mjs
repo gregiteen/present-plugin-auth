@@ -158,15 +158,23 @@ async function handlePasskey(subArgs, json) {
 async function handleGoogle(subArgs, json) {
   const action = subArgs[0] || 'status';
   if (action === 'help' || action === '--help' || action === '-h') {
-    console.log('Usage: total-recall auth google [status|connect|accounts|refresh <id>|disconnect <id>] [--json]');
+    console.log('Usage: present auth google [status|connect [--loopback|--callback-url <url>] [--account <email>] [--scopes <list>]|accounts|access-token [--account <email|id>]|refresh <id|email>|disconnect <id|email>] [--json]');
     return;
   }
   const { createGoogleOAuth } = await import('./src/google-oauth.mjs');
   const google = createGoogleOAuth({ brainDir: resolveBrainDir() });
+  const flagValue = name => {
+    for (let i = 1; i < subArgs.length; i += 1) {
+      const arg = subArgs[i];
+      if (arg === name && i + 1 < subArgs.length) return subArgs[i + 1];
+      if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+    }
+    return undefined;
+  };
   if (action === 'accounts') {
     const accounts = google.status();
     if (json) {
-      console.log(JSON.stringify({ accounts }));
+      console.log(JSON.stringify({ ok: true, accounts }));
     } else {
       console.log(`Google Connected Accounts: ${accounts.length}`);
       for (const a of accounts) {
@@ -175,31 +183,64 @@ async function handleGoogle(subArgs, json) {
     }
     return;
   }
+  if (action === 'access-token') {
+    const target = flagValue('--account') || (subArgs[1] && !subArgs[1].startsWith('--') ? subArgs[1] : undefined);
+    const details = await google.accessDetails(target);
+    console.log(json ? JSON.stringify({ ok: true, ...details }) : details.token);
+    return;
+  }
   if (action === 'refresh' || action === 'disconnect') {
-    if (!subArgs[1]) {
-      console.error(`Google account identifier required: total-recall auth google ${action} <id>`);
+    const target = flagValue('--account') || (subArgs[1] && !subArgs[1].startsWith('--') ? subArgs[1] : undefined);
+    if (!target) {
+      console.error(`Google account identifier required: present auth google ${action} <id|email>`);
       process.exitCode = 1;
       return;
     }
     if (action === 'refresh') {
-      await google.access(subArgs[1]);
+      await google.access(target);
       const accounts = google.status();
-      if (json) console.log(JSON.stringify({ accounts }));
-      else console.log(`Account ${subArgs[1]} refreshed.`);
+      if (json) console.log(JSON.stringify({ ok: true, accounts }));
+      else console.log(`Account ${target} refreshed.`);
     } else {
-      const res = await google.disconnect(subArgs[1]);
-      if (json) console.log(JSON.stringify(res));
-      else console.log(`Account ${subArgs[1]} disconnected.`);
+      const res = await google.disconnect(target);
+      if (json) console.log(JSON.stringify({ ok: true, ...res }));
+      else console.log(`Account ${target} disconnected.`);
     }
     return;
   }
+  if (action === 'connect') {
+    const loopback = subArgs.includes('--loopback');
+    const callbackUrl = flagValue('--callback-url');
+    const account = flagValue('--account');
+    const scopes = flagValue('--scopes');
+    if (loopback || callbackUrl || account || scopes) {
+      const { connectGoogleCli } = await import('./src/google-loopback.mjs');
+      const result = await connectGoogleCli(google, { loopback, callbackUrl, account, scopes }, {
+        announce: url => console.error(`Open this URL to grant Google consent:\n${url}`),
+      });
+      if (json) console.log(JSON.stringify({ ok: true, ...result }));
+      else if (result.status === 'pending') {
+        console.log(`Open this URL to grant Google consent:\n${result.url}\nAfter the redirect, pass the full address to: present auth google connect --callback-url <url>`);
+      } else {
+        console.log(`Connected ${result.email} (${result.scopes?.length || 0} scopes).`);
+      }
+      return;
+    }
+  }
   if (!['status', 'connect'].includes(action)) {
-    console.error(`Unknown action: ${action}. Use: total-recall auth google [status|connect|accounts|refresh|disconnect]`);
+    console.error(`Unknown action: ${action}. Use: present auth google [status|connect|accounts|access-token|refresh|disconnect]`);
     process.exitCode = 1;
     return;
   }
   let cfg;
   try { cfg = google.config(); } catch {
+    let desktop = null;
+    try { desktop = google.desktopConfig(); } catch { /* not configured */ }
+    if (desktop) {
+      const out = { configured: true, mode: 'desktop', client_id: `${desktop.clientId.slice(0, 12)}…`, accounts: google.status() };
+      console.log(json ? JSON.stringify(out) : `Desktop Google OAuth ready (${out.client_id}). Run: present auth google connect --loopback`);
+      return;
+    }
     console.log(JSON.stringify({ configured: false, error: 'Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and GOOGLE_ALLOWED_EMAILS in auth' }));
     process.exitCode = 2;
     return;
