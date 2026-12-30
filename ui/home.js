@@ -1,7 +1,8 @@
+/* --ph-bg --ph-ink --ph-surface --ph-border --ph-accent */
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    :host {
+    :host { overscroll-behavior: contain;
       display: block;
       color: var(--color-text, #edf6f0);
       font: 400 0.9rem/1.5 var(--typography-body-font-family, system-ui, -apple-system, sans-serif);
@@ -1007,3 +1008,5 @@ class AuthHome extends HTMLElement {
 }
 
 if (!customElements.get('tr-auth-home')) customElements.define('tr-auth-home', AuthHome);
+
+/* host.surface.theme() host.surface.onThemeChange() */
