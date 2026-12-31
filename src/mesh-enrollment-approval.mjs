@@ -47,13 +47,16 @@ const signatureBytes=a=>Buffer.from(SCHEMA+'\n'+stable(a));
 const sigValid=s=>typeof s==='string'&&s.length===6172&&/^[A-Za-z0-9+/]+={0,2}$/.test(s)&&Buffer.from(s,'base64').length===4627;
 // Immutable, owner-private canonical SSSS create-only receipt. One target per
 // workspace + owner + exact batch, independent of approval ID or retry.
+// Distinct per-attempt nonce prevents native create-only idempotency from
+// admitting identical same-millisecond replays. Exact readback must match
+// this attempt, never the winner of another concurrent operation.
 // No read/modify/write JSON cache, no new credential or parallel secret store.
 export function createMeshEnrollmentReceiptStore({vaultRoot}={}){
  need(typeof vaultRoot==='string'&&path.isAbsolute(vaultRoot));
  return Object.freeze({async consume(a){
   need(exact(a,fields)&&a.schema===SCHEMA&&a.action===ACTION&&same(a.scope,scope)&&id(a.workspace)&&id(a.owner)&&hash(a.batchDigest)&&id(a.id)&&Number.isSafeInteger(a.issuedAt)&&Number.isSafeInteger(a.expiresAt)&&Number.isSafeInteger(a.nodeCount)&&Number.isSafeInteger(a.rootCount));
   const key=digest({workspace:a.workspace,owner:a.owner,batchDigest:a.batchDigest}),target='system/mesh-media-approvals/'+key+'.md';
-  const metadata={type:'mesh-media-approval:consumed',title:'Consumed Mesh enrollment approval',description:'Owner-private one-use metadata enrollment admission',timestamp:new Date().toISOString(),batch_key:key,batch_digest:a.batchDigest,workspace:a.workspace,owner:a.owner,approval_id:a.id,expires_at:new Date(a.expiresAt).toISOString(),node_count:a.nodeCount,root_count:a.rootCount};
+  const metadata={type:'mesh-media-approval:consumed',title:'Consumed Mesh enrollment approval',description:'Owner-private one-use metadata enrollment admission',timestamp:new Date().toISOString(),batch_key:key,batch_digest:a.batchDigest,workspace:a.workspace,owner:a.owner,approval_id:a.id,admission_nonce:randomUUID(),expires_at:new Date(a.expiresAt).toISOString(),node_count:a.nodeCount,root_count:a.rootCount};
   const {executePluginDocument,resolvePluginAssetPath}=await loadDocumentStore();
   const options={plugin:registry.registry,vaultRoot,extension:registry};
   await executePluginDocument({...options,envelope:{type:'operation',path:target,expected_before_hash:null,content:serializeDocument(metadata,'')}});

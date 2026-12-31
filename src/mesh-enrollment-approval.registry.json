@@ -1,7 +1,7 @@
 {
   "registry": "mesh-media-approval",
   "extends": "ssss",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Owner-private immutable Mesh metadata enrollment admission receipt; no file paths, credential or signature bytes.",
   "document_primitives": {
     "consumed": {
@@ -9,9 +9,9 @@
       "append_only": true,
       "portability": "tenant_private",
       "filename_convention": "system/mesh-media-approvals/<batch-key>.md",
-      "required_fields": ["type", "title", "description", "timestamp", "batch_key", "batch_digest", "workspace", "owner", "approval_id", "expires_at", "node_count", "root_count"],
-      "immutable_fields": ["batch_key", "batch_digest", "workspace", "owner", "approval_id", "expires_at", "node_count", "root_count"],
-      "patterns": {"batch_key": "^[a-f0-9]{64}$", "batch_digest": "^[a-f0-9]{64}$"}
+      "required_fields": ["type", "title", "description", "timestamp", "batch_key", "batch_digest", "workspace", "owner", "approval_id", "admission_nonce", "expires_at", "node_count", "root_count"],
+      "immutable_fields": ["batch_key", "batch_digest", "workspace", "owner", "approval_id", "admission_nonce", "expires_at", "node_count", "root_count"],
+      "patterns": {"batch_key": "^[a-f0-9]{64}$", "batch_digest": "^[a-f0-9]{64}$", "admission_nonce": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$"}
     }
   }
 }

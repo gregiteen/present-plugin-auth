@@ -77,3 +77,17 @@ test('prototype not registered in manifest or existing signer surfaces',()=>{
  const manifest=fs.readFileSync(new URL('../plugin.json',import.meta.url),'utf8');
  assert.ok(!manifest.includes('mesh-enrollment-approval')&&!manifest.includes('mesh:media-enrollment:approve'));
 });
+test('identical same-millisecond approval retries across 20 independent native stores admit exactly one',async t=>{
+ const f=fixture(t),adapter=createMeshEnrollmentApprovalAdapter(f.config),approval=await adapter.signApproval(f.batch,{actor:f.actor});
+ // Force identical wall-clock timestamp; without a per-attempt nonce native
+ // create-only can treat an identical replay as idempotent success.
+ t.mock.timers.enable({apis:['Date'],now:f.now});
+ const results=await Promise.all(Array.from({length:20},()=>createMeshEnrollmentApprovalAdapter({
+  ...f.config,receiptStore:createMeshEnrollmentReceiptStore({vaultRoot:f.root})
+ }).verifyAndConsumeApproval(approval,f.expected,{batch:f.batch,actor:f.actor})));
+ assert.equal(results.filter(r=>r.ok).length,1,'exactly one native admission must succeed; observed '+results.filter(r=>r.ok).length);
+ const files=fs.readdirSync(path.join(f.root,'system','mesh-media-approvals'));assert.equal(files.length,1);
+ const content=fs.readFileSync(path.join(f.root,'system','mesh-media-approvals',files[0]),'utf8');
+ assert.match(content,/admission_nonce:/);
+ assert.ok(!content.includes('/home/fixture')&&!content.includes(approval.signature));
+});
