@@ -14,7 +14,8 @@
     "name": "Auth & Secrets",
     "color": "#10b981",
     "badge": "FIDO2 Vault",
-    "font": "chivo-mono"
+    "font": "chivo-mono",
+    "logo": "ui/logo.svg"
   },
   "capability": {
     "entry": "capability/index.mjs",
