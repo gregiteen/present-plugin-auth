@@ -477,6 +477,17 @@ export async function run(argv = []) {
   const rest = filteredArgs.slice(1);
 
   switch (command) {
+    case 'use-only': {
+      if (rest.length !== 1 || rest[0] !== 'status') {
+        console.error('Usage: present auth use-only status [--json]');
+        process.exitCode = 1;
+        break;
+      }
+      const { describeUseOnlyOperations } = await import('./src/use-only-broker.mjs');
+      const report = { ok: true, mode: 'native-contract-only', encryptedCustody: 'synthetic-tested', liveExecutionEnabled: false, importEnabled: false, legacyExportable: true, operations: describeUseOnlyOperations(), required: ['separate encrypted custody','verified owner approval','durable revocable grants','native host integration','independent export and projection isolation tests'] };
+      console.log(isJson ? JSON.stringify(report) : 'Use-only native contract: synthetic tested. Live execution and password import disabled pending custody qualification.');
+      break;
+    }
     case 'status':
       await handleStatus(rest, isJson);
       break;
@@ -667,6 +678,7 @@ export async function run(argv = []) {
       console.log('Usage: total-recall auth <command> [--json]');
       console.log('Commands:');
       console.log('  status   Show auth providers and security status');
+      console.log('  use-only status   Report redacted credential custody and import readiness');
       console.log('  audit    Audit permissions, session secrets, and credential integrity');
       console.log('  rotate   Generate and securely rotate SESSION_SECRET in store');
       console.log('  passkey  List or verify registered WebAuthn passkeys');

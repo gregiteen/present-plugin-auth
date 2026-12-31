@@ -401,6 +401,14 @@ template.innerHTML = `
       <div class="table" id="table" role="region" aria-label="Inventory results" tabindex="0" hidden></div>
     </section>
     <section class="body" id="sign-in" aria-label="Sign-in and audit" hidden>
+      <div class="audit-panel">
+        <div class="audit-copy">
+          <h2>Use-only credentials</h2>
+          <p class="muted">Agents should receive a scoped operation result, not a key. Existing credentials can still be exported by authorized legacy workflows.</p>
+          <p id="use-only-result" role="status">Live use-only execution and password import are not enabled.</p>
+        </div>
+        <button type="button" id="use-only-check">Check readiness</button>
+      </div>
       <dl class="signin-grid" aria-live="polite">
         <div class="signin-card"><dt>Registered passkeys</dt><dd id="passkeys">Checking…</dd></div>
         <div class="signin-card"><dt>Google sign-in</dt><dd id="google">Checking…</dd></div>
@@ -593,6 +601,7 @@ class AuthHome extends HTMLElement {
     this.attachShadow({ mode: 'open' }).append(template.content.cloneNode(true));
     this.field('refresh').addEventListener('click', () => void this.load());
     this.field('audit').addEventListener('click', () => void this.audit());
+    this.field('use-only-check').addEventListener('click', () => void this.loadUseOnly());
     this.field('budget-check').addEventListener('click', () => void this.loadBudget());
     this.field('search').addEventListener('input', () => this.renderInventory());
     this.field('repo-filter').addEventListener('change', () => this.renderInventory());
@@ -858,6 +867,18 @@ class AuthHome extends HTMLElement {
     this.field('session').textContent = sessionLabel;
     this.field('stat-posture').textContent = sessionLabel === 'Configured' ? 'Secured' : 'Action needed';
     this.field('stat-posture-sub').textContent = `${passkeyLabel} passkeys · Google ${googleLabel}`;
+  }
+
+  async loadUseOnly() {
+    const button = this.field('use-only-check'), result = this.field('use-only-result');
+    if (button.disabled) return;
+    button.disabled = true; result.textContent = 'Checking readiness…';
+    try {
+      const data = await this.host.run('use-only', ['status', '--json']);
+      if (data?.mode !== 'native-contract-only' || data.liveExecutionEnabled !== false || data.importEnabled !== false || !Array.isArray(data.operations)) throw new Error('Invalid response');
+      result.textContent = `${data.operations.length} typed operation contract(s). Synthetic qualification only. Real password import and live use-only execution remain disabled.`;
+    } catch { result.textContent = 'Readiness unavailable. No credential import or execution was attempted.'; }
+    finally { button.disabled = false; }
   }
 
   async audit() {

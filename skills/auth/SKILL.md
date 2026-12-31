@@ -1,7 +1,7 @@
 ---
 name: auth
 description: "Encrypted credentials, repository bindings, dashboard sign-in and access across brains and machines."
-version: 1.3.22
+version: 1.3.25
 repo_scoped: false
 ---
 
@@ -83,3 +83,7 @@ The native host-only `media-approval-signer` module signs exact scoped non-speec
 ## Service credential custody
 
 The `service-credential-custody` runtime module provides a reviewed exact-scope plan and a native owner capability for verified administrative hosts. The key is initially revoked/pending, the named encrypted project-bound credential is created without replacement, and only matching readback and current issuer authority permit activation. No credential value is returned. A rejected or interrupted attempt remains revoked; a leftover encrypted reference must be reviewed before recovery. This is not an unattended CLI, browser, or agent issuance endpoint. The host must supply independently verified operator approval tied to the exact plan digest.
+
+## Use-only credential custody (native contract)
+
+Run `present auth use-only status --json` to inspect readiness; it never reads credentials. The `use-only-broker` module implements a fixed GitHub rate-limit GET with exact HTTPS origin, verified principal/project, explicit short grant and revocation checks, no redirects, bounded response and redacted audit. Only explicitly separate use-only custody is eligible. Separate `use-only-custody` is fixture-qualified: an independent 32-byte host key, private directory, encrypted file, one-time owner approval bound by keyed commitment, create-only collision policy, and redacted receipt. Production key provider, owner approval ledger, and host binding are not provisioned; no live execution or import command is exposed. Chrome's CSV preview parser is synthetic-tested validation only; never paste a password export into chat, upload it, or import it into the ordinary exportable secrets store. Legacy compatibility remains unchanged and cannot be described as use-only.
