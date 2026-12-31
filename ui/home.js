@@ -876,7 +876,7 @@ class AuthHome extends HTMLElement {
     try {
       const data = await this.host.run('use-only', ['status', '--json']);
       if (data?.mode !== 'native-contract-only' || data.liveExecutionEnabled !== false || data.importEnabled !== false || !Array.isArray(data.operations)) throw new Error('Invalid response');
-      result.textContent = `${data.operations.length} typed operation contract(s). Synthetic qualification only. Real password import and live use-only execution remain disabled.`;
+      result.textContent = `${data.operations.length} typed operation contract(s). Native synthetic qualification available in owner terminal: present auth use-only-qualify --json. Real password import and live use-only execution remain disabled.`;
     } catch { result.textContent = 'Readiness unavailable. No credential import or execution was attempted.'; }
     finally { button.disabled = false; }
   }

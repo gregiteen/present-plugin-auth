@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { hostSecretsBrainDir } from './src/host-secrets-store.mjs';
 import { HOST_RUNTIME_REQUIRED, importHostModule } from './src/host-runtime.mjs';
 
@@ -477,6 +478,18 @@ export async function run(argv = []) {
   const rest = filteredArgs.slice(1);
 
   switch (command) {
+    case 'use-only-qualify': {
+      if (rest.length) { console.error('Usage: present auth use-only-qualify [--json]');process.exitCode=1;break; }
+      // Launch disposable synthetic qualification in an allowlisted environment.
+      const script = new URL('./scripts/use-only-qualification.mjs', import.meta.url);
+      const env = { PATH: process.env.PATH, ...(process.env.TR_PACKAGE_ROOT ? { TR_PACKAGE_ROOT: process.env.TR_PACKAGE_ROOT } : {}), TR_SECRETS_NO_KEYCHAIN:'1' };
+      const result = spawnSync(process.execPath,[fileURLToPath(script)],{env,encoding:'utf8',timeout:60000,maxBuffer:65536});
+      if(result.status !== 0) { console.log(JSON.stringify({ok:false,code:'synthetic_qualification_failed'}));process.exitCode=1;break; }
+      try { const report=JSON.parse(result.stdout);if(report.ok!==true || report.mode!=='synthetic-native-http' || report.liveProviderExecuted!==false || report.liveCredentialEnrollment!==false)throw Error('Invalid qualification');
+        console.log(isJson?JSON.stringify(report):'Synthetic native service qualification passed; no live credential enrollment.');
+      } catch { console.log(JSON.stringify({ok:false,code:'synthetic_qualification_failed'}));process.exitCode=1; }
+      break;
+    }
     case 'use-only': {
       if (rest.length !== 1 || rest[0] !== 'status') {
         console.error('Usage: present auth use-only status [--json]');
@@ -484,8 +497,8 @@ export async function run(argv = []) {
         break;
       }
       const { describeUseOnlyOperations } = await import('./src/use-only-broker.mjs');
-      const report = { ok: true, mode: 'native-contract-only', encryptedCustody: 'synthetic-tested', liveExecutionEnabled: false, importEnabled: false, legacyExportable: true, operations: describeUseOnlyOperations(), required: ['separate encrypted custody','verified owner approval','durable revocable grants','native host integration','independent export and projection isolation tests'] };
-      console.log(isJson ? JSON.stringify(report) : 'Use-only native contract: synthetic tested. Live execution and password import disabled pending custody qualification.');
+      const report = { ok: true, mode: 'native-contract-only', encryptedCustody: 'synthetic-tested', nativeServiceQualificationAvailable: true, endpoint: '/api/plugins/auth/use-only/run', productionEndpointMounted: false, liveExecutionEnabled: false, importEnabled: false, legacyExportable: true, operations: describeUseOnlyOperations(), required: ['verified owner enrollment','independent OS service identity and key custody','durable revocable grants','native host integration','cross-node privilege isolation'] };
+      console.log(isJson ? JSON.stringify(report) : 'Use-only native service contract: synthetic tested. Live execution and password import disabled pending custody qualification.');
       break;
     }
     case 'status':
@@ -678,7 +691,8 @@ export async function run(argv = []) {
       console.log('Usage: total-recall auth <command> [--json]');
       console.log('Commands:');
       console.log('  status   Show auth providers and security status');
-      console.log('  use-only status   Report redacted credential custody and import readiness');
+      console.log('  use-only status   Inspect redacted native service readiness');
+      console.log('  use-only-qualify   Run isolated synthetic native service qualification');
       console.log('  audit    Audit permissions, session secrets, and credential integrity');
       console.log('  rotate   Generate and securely rotate SESSION_SECRET in store');
       console.log('  passkey  List or verify registered WebAuthn passkeys');

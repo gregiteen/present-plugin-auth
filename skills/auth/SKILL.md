@@ -1,7 +1,7 @@
 ---
 name: auth
 description: "Encrypted credentials, repository bindings, dashboard sign-in and access across brains and machines."
-version: 1.3.25
+version: 1.3.26
 repo_scoped: false
 ---
 
@@ -87,3 +87,5 @@ The `service-credential-custody` runtime module provides a reviewed exact-scope 
 ## Use-only credential custody (native contract)
 
 Run `present auth use-only status --json` to inspect readiness; it never reads credentials. The `use-only-broker` module implements a fixed GitHub rate-limit GET with exact HTTPS origin, verified principal/project, explicit short grant and revocation checks, no redirects, bounded response and redacted audit. Only explicitly separate use-only custody is eligible. Separate `use-only-custody` is fixture-qualified: an independent 32-byte host key, private directory, encrypted file, one-time owner approval bound by keyed commitment, create-only collision policy, and redacted receipt. Production key provider, owner approval ledger, and host binding are not provisioned; no live execution or import command is exposed. Chrome's CSV preview parser is synthetic-tested validation only; never paste a password export into chat, upload it, or import it into the ordinary exportable secrets store. Legacy compatibility remains unchanged and cannot be described as use-only.
+
+Use `present auth use-only-qualify --json` to run an isolated synthetic native HTTP service with real scoped PAT middleware, signed exact owner approval, SSSS grant/approval persistence and one-use replay protection across two child processes. No real credentials, permanent listener, provider request or production grant is created. The native service/router are available to a trusted host, but no production route is mounted until independent OS/key authority and owner enrollment are configured and validated.
