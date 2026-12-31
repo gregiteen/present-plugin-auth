@@ -263,3 +263,23 @@ export function deletePasskey(brainDir, credentialId) {
 export function _clearChallengesForTests() {
   challenges.clear();
 }
+
+// Fixed private realtime configuration ceremony only; native credential store,
+// pinned origin, exact server-generated challenge and required UV.
+export async function beginRealtimeConfigPasskey(brainDir,{challenge,pinnedOrigin,rpId,requireUserVerification}={}){
+  if(typeof challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(challenge)||new URL(pinnedOrigin).origin!==pinnedOrigin||new URL(pinnedOrigin).protocol!=='https:'||new URL(pinnedOrigin).hostname!==rpId||requireUserVerification!==true) throw Error('Invalid owner configuration challenge');
+  const store=loadStore(brainDir);
+  if(!store.credentials.length)throw Error('Owner passkey unavailable');
+  return generateAuthenticationOptions({rpID:rpId,challenge:Buffer.from(challenge,'base64url'),userVerification:'required',allowCredentials:store.credentials.map(c=>({id:c.id,transports:c.transports}))});
+}
+export async function finishRealtimeConfigPasskey(brainDir,{response,challenge,pinnedOrigin,rpId,requireUserVerification}={}){
+  if(typeof challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(challenge)||new URL(pinnedOrigin).origin!==pinnedOrigin||new URL(pinnedOrigin).protocol!=='https:'||new URL(pinnedOrigin).hostname!==rpId||requireUserVerification!==true) throw Error('Invalid owner configuration challenge');
+  const store=loadStore(brainDir),stored=store.credentials.find(c=>c.id===response?.id);
+  if(!stored)throw Error('Owner passkey unavailable');
+  const result=await verifyAuthenticationResponse({response,expectedChallenge:challenge,expectedOrigin:pinnedOrigin,expectedRPID:rpId,credential:{id:stored.id,publicKey:Buffer.from(stored.publicKey,'base64url'),counter:stored.counter||0,transports:stored.transports},requireUserVerification:true});
+  if(result.verified!==true||result.authenticationInfo?.userVerified!==true)throw Error('Verified owner passkey required');
+  if(typeof result.authenticationInfo.newCounter==='number'){stored.counter=result.authenticationInfo.newCounter;saveStore(brainDir,store);}
+  return {verified:true,userVerified:true,challenge};
+}
+// The ceremony exclusively owns challenge nonce lifecycle and session binding;
+// these functions are never exported through a generic public route.

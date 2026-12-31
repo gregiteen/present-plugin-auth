@@ -275,6 +275,7 @@
       "ssss-event-signer": "src/ssss-event-signer.mjs",
       "speech-approval-signer": "src/speech-approval-signer.mjs",
       "media-approval-signer": "src/media-approval-signer.mjs",
+      "realtime-config-approval": "src/realtime-config-approval.mjs",
       "phone-approval-signer": "src/phone-approval-signer.mjs",
       "secrets-gateway": "src/secrets-gateway.mjs",
       "secrets-keychain": "src/secrets-keychain.mjs",
