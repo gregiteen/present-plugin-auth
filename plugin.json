@@ -82,50 +82,168 @@
       {
         "name": "status",
         "description": "Display auth system status and active providers",
-        "effect": "read"
+        "effect": "read",
+        "when_to_use": "Display auth system status and active providers.",
+        "returns": {
+          "ok": "boolean",
+          "status": "auth readiness and capability state",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth status --json"
+        ],
+        "next_commands": [
+          "present auth audit --json",
+          "present auth probe --json"
+        ]
       },
       {
         "name": "audit",
         "description": "Audit permissions, session secrets, and credential integrity",
-        "effect": "read"
+        "effect": "read",
+        "when_to_use": "Audit permissions, session secrets, and credential integrity.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth audit",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth audit --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "rotate",
         "description": "Generate and securely rotate SESSION_SECRET in store",
-        "effect": "destructive"
+        "effect": "destructive",
+        "when_to_use": "Generate and securely rotate SESSION_SECRET in store.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth rotate",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth rotate --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "passkey",
         "description": "Manage FIDO2 WebAuthn passkeys",
-        "effect": "write"
+        "effect": "write",
+        "when_to_use": "Manage FIDO2 WebAuthn passkeys.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth passkey",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth passkey --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "google",
         "description": "Google OAuth status, connect, accounts, refresh and verified disconnect",
-        "effect": "write"
+        "effect": "write",
+        "when_to_use": "Google OAuth status, connect, accounts, refresh and verified disconnect.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth google",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth google --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "probe",
         "description": "Run HTTP 200 health verification probe",
-        "effect": "read"
+        "effect": "read",
+        "when_to_use": "Run HTTP 200 health verification probe.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth probe",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth probe --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "session",
         "description": "Inspect active session tokens",
-        "effect": "read"
+        "effect": "read",
+        "when_to_use": "Inspect active session tokens.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth session",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth session --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "agent",
         "description": "Sign in an agent CLI that authenticates on its own terminal",
         "effect": "destructive",
-        "sensitive_output": true
+        "sensitive_output": true,
+        "when_to_use": "Sign in an agent CLI that authenticates on its own terminal.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth agent",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth agent --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "secret",
         "description": "Manage saved credentials and API keys in the encrypted Auth store",
         "effect": "write",
         "sensitive_output": true,
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Manage saved credentials and API keys in the encrypted Auth store.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth secret",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth secret --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "secret-list",
@@ -133,7 +251,20 @@
         "effect": "read",
         "output": "json",
         "args": [],
-        "terminal_only": true
+        "terminal_only": true,
+        "when_to_use": "Find saved credentials in the encrypted Auth store. Lists secret names and metadata only.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth secret-list",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth secret-list --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "secret-rotate",
@@ -141,18 +272,57 @@
         "effect": "write",
         "terminal_only": true,
         "sensitive_output": true,
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Replace a saved credential in the encrypted Auth store. Supply the new value privately with --stdin.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth secret-rotate",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth secret-rotate --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "password",
         "description": "Set dashboard password through encrypted auth store: set --stdin [--force-reset]",
-        "effect": "write"
+        "effect": "write",
+        "when_to_use": "Set dashboard password through encrypted auth store: set --stdin [--force-reset].",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth password",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth password --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "key",
         "description": "Issue, list, revoke and audit scoped tokens; inspect and update role policy",
         "effect": "write",
-        "sensitive_output": true
+        "sensitive_output": true,
+        "when_to_use": "Issue, list, revoke and audit scoped tokens; inspect and update role policy.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth key",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth key --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "link-status",
@@ -161,7 +331,20 @@
         "output": "json",
         "terminal_only": true,
         "sensitive_output": false,
-        "timeout_ms": 45000
+        "timeout_ms": 45000,
+        "when_to_use": "Read redacted Link grant status on the selected operator node.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth link-status",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth link-status --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "link-connect",
@@ -170,7 +353,20 @@
         "output": "json",
         "terminal_only": true,
         "sensitive_output": true,
-        "timeout_ms": 45000
+        "timeout_ms": 45000,
+        "when_to_use": "Initiate payment-only Link device enrollment; does not replace an existing or pending session.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth link-connect",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth link-connect --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "link-disconnect",
@@ -179,14 +375,40 @@
         "output": "json",
         "terminal_only": true,
         "sensitive_output": false,
-        "timeout_ms": 45000
+        "timeout_ms": 45000,
+        "when_to_use": "Clear the local Link session and verify local disconnect; remote revocation is separate.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth link-disconnect",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth link-disconnect --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "use-only",
         "description": "Report native use-only service readiness without reading credentials",
         "effect": "read",
         "output": "json",
-        "sensitive_output": false
+        "sensitive_output": false,
+        "when_to_use": "Report native use-only service readiness without reading credentials.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth use-only",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present auth use-only --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       },
       {
         "name": "use-only-qualify",
@@ -195,7 +417,20 @@
         "terminal_only": true,
         "output": "json",
         "sensitive_output": false,
-        "timeout_ms": 60000
+        "timeout_ms": 60000,
+        "when_to_use": "Run disposable synthetic native service with restart and replay checks; no real credential enrollment.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for auth use-only-qualify",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present auth use-only-qualify --json"
+        ],
+        "next_commands": [
+          "present auth status --json"
+        ]
       }
     ]
   },
