@@ -71,6 +71,61 @@ describe('PAT key store', () => {
     } finally { spy.mockRestore(); }
   });
 
+  it('drains pending native metadata writes without delaying receipt dispatch or exposing credentials', async () => {
+    const store = await loadKeysModule();
+    const { createKeyStore } = await import('../src/access-keys.mjs');
+    const other = createKeyStore({ brainDir: path.join(agentDir, 'other-brain') });
+    const { PluginStateStore } = await import('../src/ssss-store.mjs');
+    const issued = store.issueKey('drain fixture', { scopes: ['memory:read'] });
+    const append = PluginStateStore.prototype.appendAsync;
+    let release;
+    const blocked = new Promise(resolve => { release = resolve; });
+    const spy = vi.spyOn(PluginStateStore.prototype, 'appendAsync').mockImplementation(async function (row) {
+      if (row.action === 'request_outcome') await blocked;
+      return append.call(this, row);
+    });
+    let pending;
+    try {
+      expect(typeof store.drainPendingKeyWrites).toBe('function');
+      pending = store.recordKeyOutcomeAsync(issued.id, { method: 'GET', path: '/fixture?token=hidden', status: 200 });
+      let drained = false;
+      const completion = store.drainPendingKeyWrites().then(result => { drained = true; return result; });
+      await Promise.resolve();
+      expect(drained).toBe(false);
+      expect(store.listKeyUsage(issued.id)).toEqual([]);
+      expect(await other.drainPendingKeyWrites()).toEqual({ ok: true, completed: 0, failed: 0 });
+      release();
+      expect(await completion).toEqual({ ok: true, completed: 1, failed: 0 });
+      await pending;
+      const rows = store.listKeyUsage(issued.id);
+      expect(rows).toEqual([expect.objectContaining({ action: 'request_outcome', key_id: issued.id, method: 'GET', path: '/fixture', status: 200 })]);
+      expect(JSON.stringify(rows)).not.toContain(issued.token);
+      expect(JSON.stringify(rows)).not.toContain('hidden');
+      expect(await store.drainPendingKeyWrites()).toEqual({ ok: true, completed: 0, failed: 0 });
+    } finally { release(); await pending?.catch(() => {}); spy.mockRestore(); }
+  });
+
+  it('reports a rejected pending write to the drain and original caller', async () => {
+    const store = await loadKeysModule();
+    const { PluginStateStore } = await import('../src/ssss-store.mjs');
+    const issued = store.issueKey('rejected fixture', { scopes: ['memory:read'] });
+    let reject;
+    const blocked = new Promise((_, fail) => { reject = fail; });
+    const spy = vi.spyOn(PluginStateStore.prototype, 'appendAsync').mockReturnValue(blocked);
+    let pending;
+    try {
+      expect(typeof store.drainPendingKeyWrites).toBe('function');
+      pending = store.recordKeyOutcomeAsync(issued.id, { status: 200 });
+      const observed = expect(pending).rejects.toThrow('fixture failed');
+      const completion = store.drainPendingKeyWrites();
+      reject(new Error('fixture failed'));
+      await observed;
+      expect(await completion).toEqual({ ok: false, completed: 0, failed: 1 });
+      expect(store.listKeyUsage(issued.id)).toEqual([]);
+      expect(await store.drainPendingKeyWrites()).toEqual({ ok: true, completed: 0, failed: 0 });
+    } finally { spy.mockRestore(); }
+  });
+
   it('stores scoped keys and evaluates exact and wildcard scopes', async () => {
     const { issueKey, findValidKeyByToken, keyHasScope, keyHasAnyScope } = await loadKeysModule();
 

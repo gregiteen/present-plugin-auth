@@ -38,6 +38,31 @@ const KEYS_FILE = path.join(BRAIN_DIR, 'config', 'keys.jsonl');
 const state = authState(KEYS_FILE);
 const roleState = authState(path.join(BRAIN_DIR, 'config/key-roles.json'));
 const usageFile = path.join(BRAIN_DIR, 'logs/key-usage.jsonl');
+// Each store owns only its in-flight canonical metadata operations.
+const pendingKeyWrites = new Set();
+
+function trackKeyWrite(operation) {
+  const pending = operation();
+  pendingKeyWrites.add(pending);
+  // Do not change the operation's original success or rejection.
+  const settled = () => pendingKeyWrites.delete(pending);
+  void pending.then(settled, settled);
+  return pending;
+}
+
+// Call only after request ingress stops and response finish callbacks ran.
+// This waits for outstanding writes without changing request latency.
+async function drainPendingKeyWrites() {
+  let completed = 0, failed = 0;
+  while (pendingKeyWrites.size) {
+    const results = await Promise.allSettled([...pendingKeyWrites]);
+    for (const result of results) {
+      if (result.status === 'fulfilled') completed++;
+      else failed++;
+    }
+  }
+  return { ok: failed === 0, completed, failed };
+}
 
 const ALL_SCOPES = '*';
 
@@ -289,7 +314,11 @@ function recordKeyUsage(token, details = {}) {
   return true;
 }
 
-async function recordKeyUsageAsync(token, details = {}) {
+function recordKeyUsageAsync(token, details = {}) {
+  return trackKeyWrite(() => writeKeyUsageAsync(token, details));
+}
+
+async function writeKeyUsageAsync(token, details) {
   const tokenHash = hashToken(token);
   let key;
   for (let attempt = 0; ; attempt++) {
@@ -317,7 +346,11 @@ function recordKeyOutcome(id, { method, path: requestPath, status } = {}) {
     method: typeof method === 'string' ? method : '', path: typeof requestPath === 'string' ? usagePath(requestPath) : '', status });
 }
 
-async function recordKeyOutcomeAsync(id, { method, path: requestPath, status } = {}) {
+function recordKeyOutcomeAsync(id, details = {}) {
+  return trackKeyWrite(() => writeKeyOutcomeAsync(id, details));
+}
+
+async function writeKeyOutcomeAsync(id, { method, path: requestPath, status } = {}) {
   if (typeof id !== 'string' || !Number.isInteger(status) || status < 100 || status > 599) throw new Error('Invalid request outcome');
   await appendAuthMetadataAsync(usageFile, { action: 'request_outcome', key_id: id, timestamp: new Date().toISOString(),
     method: typeof method === 'string' ? method : '', path: typeof requestPath === 'string' ? usagePath(requestPath) : '', status });
@@ -334,5 +367,5 @@ function findValidKeyByToken(token) {
   return keys.find(k => safeEqualHex(k.token_hash, tokenHash) && !k.revoked && !isExpiredKey(k)) || null;
 }
 
-return { ALL_SCOPES, KNOWN_SCOPES, normalizeScopes, isExpiredKey, keyHasScope, keyHasAnyScope, loadKeys, issueKey, issueDeviceKey, setDeviceConfigWrite, revokeKey, activateStagedServiceKey, recordKeyUsage, recordKeyUsageAsync, isValidToken, findValidKeyByToken, loadRoles, setRole, listKeyUsage, recordKeyOutcome, recordKeyOutcomeAsync };
+return { ALL_SCOPES, KNOWN_SCOPES, normalizeScopes, isExpiredKey, keyHasScope, keyHasAnyScope, loadKeys, issueKey, issueDeviceKey, setDeviceConfigWrite, revokeKey, activateStagedServiceKey, recordKeyUsage, recordKeyUsageAsync, isValidToken, findValidKeyByToken, loadRoles, setRole, listKeyUsage, recordKeyOutcome, recordKeyOutcomeAsync, drainPendingKeyWrites };
 }
