@@ -28,6 +28,7 @@
   "files": [
     "cli.mjs",
     "plugin.json",
+    "capability/index.mjs",
     "README.md",
     "DESIGN.md",
     "src/",

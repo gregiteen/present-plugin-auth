@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   createHandoffBroker,
   createWebAuthnChallengeStore,
@@ -8,6 +11,24 @@ import {
   verifyHandoffAssertion,
   verifyMagicLinkChallenge,
 } from "../capability/index.mjs";
+
+test("official npm release inventory includes the declared capability entry", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8"));
+  const result = spawnSync("npm", ["pack", "--dry-run", "--ignore-scripts", "--offline", "--json"], {
+    cwd: root, encoding: "utf8", timeout: 30_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  const pack = Array.isArray(report) ? report[0] : (report[pkg.name] || report);
+  assert.equal(pack.name, pkg.name);
+  assert.equal(pack.version, pkg.version);
+  assert.ok(Array.isArray(pack.files));
+  assert.equal(manifest.capability.entry, "capability/index.mjs");
+  const capability = pack.files.filter(file => file.path.startsWith("capability/"));
+  assert.deepEqual(capability.map(file => file.path), [manifest.capability.entry]);
+});
 
 test("signHandoffAssertion and verifyHandoffAssertion enforce origin binding and single-use replay rejection", () => {
   const secret = "handoff-shared-secret-key-32-chars";
