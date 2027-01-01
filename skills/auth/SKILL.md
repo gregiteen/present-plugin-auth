@@ -25,13 +25,14 @@ total-recall auth google  # Google OAuth status, connect, accounts, refresh and 
 total-recall auth probe  # Run HTTP 200 health verification probe
 total-recall auth session  # Inspect active session tokens
 total-recall auth agent  # Sign in an agent CLI that authenticates on its own terminal
-total-recall auth secret  # Manage and inspect auth secrets in the Present store
+present auth secret list  # Find saved credentials by name and metadata
+present auth secret rotate <key> --stdin  # Replace a saved credential with private input
 total-recall auth secret sync-grants --json  # Pull only leader-authorized grants into this node's encrypted store; no daemon or login projection
 total-recall auth password  # Set dashboard password through encrypted auth store: set --stdin [--force-reset]
 total-recall auth key  # Issue, list, revoke and audit scoped tokens; inspect and update role policy
 ```
 
-Auth is the one owner of secrets. Build every secrets feature in this plugin; never create a second plugin for it.
+Auth is the one owner of secrets. Start with `present auth secret list` when investigating an existing credential. For a change, confirm the saved credential belongs to the intended account and application before using the owning integration or `present auth secret rotate`. Run `present auth secret --help` for the supported operations.
 
 ## Credential lifecycle
 

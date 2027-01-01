@@ -122,8 +122,24 @@
       },
       {
         "name": "secret",
-        "description": "Manage and inspect auth secrets in the Present store",
+        "description": "Manage saved credentials and API keys in the encrypted Auth store",
         "effect": "write",
+        "sensitive_output": true,
+        "timeout_ms": 600000
+      },
+      {
+        "name": "secret-list",
+        "description": "Find saved credentials in the encrypted Auth store. Lists secret names and metadata only.",
+        "effect": "read",
+        "output": "json",
+        "args": [],
+        "terminal_only": true
+      },
+      {
+        "name": "secret-rotate",
+        "description": "Replace a saved credential in the encrypted Auth store. Supply the new value privately with --stdin.",
+        "effect": "write",
+        "terminal_only": true,
         "sensitive_output": true,
         "timeout_ms": 600000
       },

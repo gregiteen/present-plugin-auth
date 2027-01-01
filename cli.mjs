@@ -479,6 +479,10 @@ export async function run(argv = []) {
 
   switch (command) {
     case 'use-only-qualify': {
+      if (rest.includes('--help') || rest.includes('-h')) {
+        console.log('Usage: present auth use-only-qualify [--json]');
+        break;
+      }
       if (rest.length) { console.error('Usage: present auth use-only-qualify [--json]');process.exitCode=1;break; }
       // Launch disposable synthetic qualification in an allowlisted environment.
       const script = new URL('./scripts/use-only-qualification.mjs', import.meta.url);
@@ -491,6 +495,10 @@ export async function run(argv = []) {
       break;
     }
     case 'use-only': {
+      if (rest.includes('--help') || rest.includes('-h')) {
+        console.log('Usage: present auth use-only status [--json]');
+        break;
+      }
       if (rest.length !== 1 || rest[0] !== 'status') {
         console.error('Usage: present auth use-only status [--json]');
         process.exitCode = 1;
@@ -685,6 +693,12 @@ export async function run(argv = []) {
     case 'secrets':
       await handleSecret(rest, isJson);
       break;
+    case 'secret-list':
+      await handleSecret(['list', ...rest], isJson);
+      break;
+    case 'secret-rotate':
+      await handleSecret(['rotate', ...rest], isJson);
+      break;
     case 'help':
     case '--help':
     case '-h':
@@ -700,7 +714,9 @@ export async function run(argv = []) {
       console.log('  probe    Execute HTTP 200 probe across auth endpoints');
       console.log('  session  Inspect session secret and security flags');
       console.log('  key list|issue|revoke|usage|roles|role-set   Scoped tokens and role policies');
-      console.log('  secret   Inspect and manage Total Recall secrets store keys');
+      console.log('  secret-list   Find saved credentials by name and metadata');
+      console.log('  secret-rotate <key> --stdin   Replace a saved credential with private input');
+      console.log('  secret   Inspect all encrypted Auth store operations');
       console.log('  password set --stdin [--force-reset]   Set encrypted dashboard credential');
       console.log('  link-status | link-connect | link-disconnect   Native Link wallet enrollment and local disconnect');
       console.log('  agent list|login <agent>   Sign in an agent CLI that authenticates on its own terminal');
